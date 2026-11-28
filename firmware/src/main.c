@@ -122,6 +122,7 @@ typedef struct {
 static ctrl_telem_t ctrl_telem;
 static seqlock_t ctrl_lock;
 static volatile uint32_t pendsv_count, pendsv_period_min = UINT32_MAX, pendsv_period_max, pendsv_max;
+static volatile uint32_t i2c_recoveries; // PendSV writes, the stats print reads
 
 // step-response recorder, leg-test builds only: the dump blocks the superloop for ~4 s, which
 // would starve CAN and trip the host timeout in a normal build.
@@ -265,6 +266,11 @@ void PendSV_Handler(void) {
     }
     last_entry = entry;
     pendsv_count++;
+
+    // bus recovery here, not in the superloop: the debug prints block the superloop for up to
+    // ~35 ms, longer than ENC_LOST_MS, so one bus glitch while driving always faulted the joint.
+    // here it runs within 2 ms. the tick still never touches the bus while recovery is pending
+    if (i2c_recover() == 1) i2c_recoveries++;
 
     static int8_t cmd_err;
     joint_cmd_t cmd;
@@ -499,10 +505,8 @@ static void can_test_service(void) {
 #endif
 
 // everything the superloop must do every pass, including inside temporary busy-waits
-static uint32_t i2c_recoveries;
 static void superloop_service(void) {
     kick_if_tick_alive();
-    if (i2c_recover() == 1) i2c_recoveries++;
     rec_dump();
     enc_telem_t e;
     ctrl_telem_t c;

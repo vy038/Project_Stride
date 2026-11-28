@@ -5,7 +5,7 @@
 /**
  * @file i2c.h
  * @brief I2C1 (PB8 SCL, PB9 SDA, 400 kHz) for the AS5600: blocking reads at boot,
- *        non-blocking reads from the tick, and bus recovery from the superloop.
+ *        non-blocking reads from the tick, and bus recovery from PendSV.
  *
  * Non-blocking reads use HAL's interrupt mode (I2C1 EV/ER at NVIC priority 1), not DMA.
  * In this HAL version HAL_I2C_Mem_Read_DMA polls the whole address phase before handing
@@ -14,7 +14,7 @@
  * Who may call what:
  *   - i2c_init, i2c_read, i2c_write: main, before the tick starts reading.
  *   - i2c_read_start, i2c_read_poll: the tick ISR only.
- *   - i2c_recover: the superloop only, every pass.
+ *   - i2c_recover: PendSV only, every run (and once from i2c_init).
  * Addresses are 7-bit (0x36 for the AS5600); the driver shifts them for HAL.
  */
 
@@ -61,7 +61,7 @@ int i2c_read_poll(void);
  *
  * Peripheral off, pins as GPIO, up to 9 SCL pulses until a stuck slave releases SDA,
  * START + STOP, then a full re-init (HAL_I2C_Init includes the SWRST). Attempts are at
- * least I2C_RECOVER_MS apart so a dead sensor can't turn the superloop into a recovery loop.
+ * least I2C_RECOVER_MS apart so a dead sensor can't turn PendSV into a recovery loop.
  * @return 0 nothing to do, 1 recovered, -EAGAIN too soon since the last attempt,
  *         -EIO SDA still held low or re-init failed (tried again later).
  */

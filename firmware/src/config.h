@@ -42,10 +42,10 @@ _Static_assert(TICK_CNT_HZ % FOC_HZ == 0, "tick period must be a whole number of
 // gravity feedforward added to the PID's uq: GRAV_K * sin(angle + GRAV_PHI). measured on the leg with
 // -DJOINT_TEST=3, 0 until then. the CfC gets none, it learned gravity from sin/cos of the angle
 #ifndef GRAV_K
-#define GRAV_K 0.0f // volts
+#define GRAV_K 0.352f // volts. fit 2026-11-26, 13 holds, residual 152 mV (friction is about as big)
 #endif
 #ifndef GRAV_PHI
-#define GRAV_PHI 0.0f // rad, the zero pose isn't necessarily vertical
+#define GRAV_PHI 0.187f // rad, the zero pose isn't necessarily vertical
 #endif
 
 // ---------- encoder ----------
@@ -55,7 +55,9 @@ _Static_assert(TICK_CNT_HZ % FOC_HZ == 0, "tick period must be a whole number of
 // (40 deg) electrical, so torque keeps the right sign. long enough to ride through one recovery
 #define ENC_LOST_MS    10
 #define ENC_LOST_N     (ENC_LOST_MS * FOC_HZ / 1000) // consecutive failed tick reads, 50 at 5 kHz
-#define I2C_RECOVER_MS 50 // min time between recovery attempts, so a dead sensor can't spin the loop
+// min time between recovery attempts. must stay well under ENC_LOST_MS so a failed attempt gets a
+// retry before the joint faults. runs in PendSV, so a dead sensor costs ~130 us every 2 ms at most
+#define I2C_RECOVER_MS 2
 
 _Static_assert(ENC_LOST_MS * FOC_HZ % 1000 == 0, "ENC_LOST_MS must be a whole number of ticks");
 
@@ -88,8 +90,8 @@ _Static_assert(ENC_LOST_MS * FOC_HZ % 1000 == 0, "ENC_LOST_MS must be a whole nu
 
 // ---------- this node: knee ----------
 #define CAN_NODE     CAN_NODE_KNEE
-#define ENC_ZERO_RAD 5.470f // raw angle at the zero pose. bring-up re-measured this after the encoder swap
-#define ENC_DIR      (-1.0f)
+#define ENC_ZERO_RAD 0.478f // raw angle at the zero pose, re-measured 2026-11-26 (raw 311-312). bring-up had 5.470
+#define ENC_DIR      (1.0f) // flipped 2026-11-26 so lifting the knee reads positive. bring-up had -1
 
 #define PWM_TIM    TIM3
 #define PWM_A_PORT GPIOA

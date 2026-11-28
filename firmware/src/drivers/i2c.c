@@ -91,7 +91,11 @@ static int setup(void) {
 int i2c_init(void) {
     __HAL_RCC_GPIOB_CLK_ENABLE();
     __HAL_RCC_I2C1_CLK_ENABLE();
-    return setup();
+    // a reset mid-read leaves the AS5600 holding SDA low (it has no timeout), and the boot check
+    // then fails with -EBUSY. so start with a bus clear; it ends in setup()
+    hi2c.Instance = ENC_I2C;
+    need_recover = true;
+    return i2c_recover() == 1 ? 0 : -EIO;
 }
 
 int i2c_read(uint8_t addr, uint8_t reg, uint8_t *buf, size_t n) {
