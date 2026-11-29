@@ -17,6 +17,7 @@ static can_frame_t rx_buf[32];
 static ring_t rx;
 static can_node_stats_t st;
 static bool up, protocol;
+static uint8_t chip_mode;
 static volatile bool int_flag;
 
 // protocol state, superloop only
@@ -48,6 +49,7 @@ int can_node_init(uint8_t mode, uint8_t boot_faults) {
     ring_init(&rx, rx_buf, 32, sizeof rx_buf[0]);
     node_faults = boot_faults;
     protocol = mode == MCP2515_MODE_NORMAL;
+    chip_mode = mode;
     int r = mcp2515_init(mode);
     if (r) return r;
     up = true;
@@ -56,6 +58,22 @@ int can_node_init(uint8_t mode, uint8_t boot_faults) {
 }
 
 void can_node_on_int(void) { int_flag = true; }
+
+// a corrupted SPI command or a power blip can knock the chip out of its mode (a reset leaves it in
+// config mode). it then neither sends nor receives until it's set up again. two bad reads in a row,
+// so one corrupted read can't reset a healthy chip. a failed re-init is retried on the next poll.
+// blocks the superloop ~10 ms, well inside the watchdog and host timeouts
+static void check_chip(void) {
+    static bool suspect;
+    if (mcp2515_mode() == chip_mode) {
+        suspect = false;
+    } else if (!suspect) {
+        suspect = true;
+    } else {
+        st.reinits++;
+        mcp2515_init(chip_mode);
+    }
+}
 
 static void send(uint8_t cmd, const uint8_t d[8]) {
     can_frame_t f = {.id = can_make_id(CAN_NODE, cmd), .dlc = 8};
@@ -80,6 +98,7 @@ void can_node_poll(uint32_t now_ms, const can_node_telem_t *t, bool (*push)(cons
             st.eflg = (uint8_t)e;
             if (e & (MCP2515_EFLG_RX0OVR | MCP2515_EFLG_RX1OVR)) st.hw_overflow++;
         }
+        check_chip();
     }
 
     can_frame_t f;

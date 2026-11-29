@@ -110,6 +110,12 @@ int mcp2515_init(uint8_t mode) {
     return set_mode(mode);
 }
 
+int mcp2515_mode(void) {
+    uint8_t stat;
+    int r = read_regs(REG_CANSTAT, &stat, 1);
+    return r ? r : stat & MODE_MASK;
+}
+
 int mcp2515_int_init(void) {
     __HAL_RCC_GPIOC_CLK_ENABLE();
     // HAL also turns on SYSCFG and routes port C to EXTI line 7 (EXTICR2)

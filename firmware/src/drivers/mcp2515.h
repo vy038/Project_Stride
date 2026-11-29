@@ -25,6 +25,9 @@
  */
 int mcp2515_init(uint8_t mode);
 
+/** @return the mode the chip is actually in (CANSTAT, an MCP2515_MODE_* when healthy), or -ETIMEDOUT */
+int mcp2515_mode(void);
+
 /**
  * @brief PC7 as a falling-edge EXTI at priority 3. Call after mcp2515_init.
  * @return 0, or -EIO if INT is already low with nothing pending (stuck line): poll instead

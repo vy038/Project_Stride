@@ -114,7 +114,7 @@ Triggered by every 10th tick, so it stays phase-locked without a second timer. A
 Sets a flag, nothing else. SPI is only ever touched by the superloop.
 
 **Superloop** `free-running`
-Drains the CAN controller, dispatches commands, sends status and feedback, recovers the I2C bus, and kicks the watchdog only if the tick has advanced.
+Drains the CAN controller, dispatches commands, sends status and feedback, recovers the I2C bus, and kicks the watchdog only if the tick and outer loop have advanced.
 
 ---
 
@@ -136,7 +136,7 @@ any state   -> IDLE          DISABLE, E-STOP or host timeout
 
 ### Safety
 
-- Hardware watchdog (150 ms), kicked only when both the superloop and the control tick are alive
+- Hardware watchdog (150 ms), kicked only while the superloop, control tick and outer loop are all alive
 - HardFault handler cuts both motor driver enables
 - Encoder lost after 10 ms of failed reads: driver off, with bus recovery in the background
 - Target clamped to ±0.5 rad, drive voltage clamped to 3 V
@@ -209,12 +209,13 @@ Each test is a build flag, for example `PLATFORMIO_BUILD_FLAGS="-DCAN_TEST=2" pi
 
 | Flag | Test |
 |---|---|
-| `WDG_TEST=1..3` | Watchdog reset: no kick, HardFault (driver supply off), dead tick |
+| `WDG_TEST=1..4` | Watchdog reset: no kick, HardFault (driver supply off), dead tick, dead outer loop |
 | `OPENLOOP_TEST=1` | Open-loop spin, motor off the leg |
 | `COMMUTATE_TEST=1` | Calibrate, then spin from the encoder, motor off the leg |
 | `JOINT_TEST=1..3` | On the leg: hold, step response, gravity sweep (fit with `pc/fit_gravity.py`) |
 | `CAN_TEST=1..3` | SPI wire loopback, controller loopback, live bus |
 | `PENDSV_LOAD_US=150` | Fake CfC load, to check tick timing holds |
+| `STATS=1` | Once-a-second angle, timing and encoder prints. On automatically in every test build above |
 
 ---
 

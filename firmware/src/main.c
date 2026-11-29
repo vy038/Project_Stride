@@ -72,6 +72,13 @@ _Static_assert(!(JOINT_TEST && (OPENLOOP_TEST || COMMUTATE_TEST)), "one motor te
 #define PENDSV_LOAD_US 0
 #endif
 
+// the once-a-second stats block: angle, timing and encoder prints. off in the normal build, because
+// printing blocks the superloop for ~35 ms and the MCP2515 only holds 2 frames meanwhile. on in every
+// bench test build, or force it with -DSTATS=1. the boot prints are always on
+#ifndef STATS
+#define STATS (WDG_TEST || OPENLOOP_TEST || COMMUTATE_TEST || JOINT_TEST || CAN_TEST || PENDSV_LOAD_US)
+#endif
+
 static volatile uint32_t openloop_ticks_left, commutate_ticks_left; // set by main, counted down by the tick
 static volatile int commutate_state = CALIB_RUNNING; // CALIB_DONE once spinning, < 0 calibration failed
 static volatile float cal_dir, cal_zero;
@@ -385,13 +392,15 @@ static void tick_start(void) {
     TICK_TIM->CR1 = TIM_CR1_CEN;
 }
 
-// kick only if this loop is running AND the tick has fired since the last kick. if either dies
-// the kicks stop and the IWDG resets the chip. a dead tick would otherwise leave PWM at its last duty
-static void kick_if_tick_alive(void) {
-    static uint32_t last_seen;
-    uint32_t now = tick_count;
-    if (now != last_seen) {
-        last_seen = now;
+// kick only if this loop is running AND both the tick and PendSV have run since the last kick. if any
+// of the three dies the kicks stop and the IWDG resets the chip. a dead tick would otherwise leave PWM
+// at its last duty, and a dead PendSV would leave the tick driving a uq nothing updates or faults
+static void kick_if_alive(void) {
+    static uint32_t tick_seen, pendsv_seen;
+    uint32_t t = tick_count, p = pendsv_count;
+    if (t != tick_seen && p != pendsv_seen) {
+        tick_seen = t;
+        pendsv_seen = p;
         wdg_kick();
     }
 }
@@ -408,7 +417,7 @@ static void rec_dump(void) {
         const rec_row_t *r = &rec[i];
         printf("%lu,%ld,%ld,%ld,%ld\r\n", (r->n - rec[0].n) * (1000 / CFC_CTRL_HZ), milli(r->angle),
                milli(r->vel_sp), milli(r->vel), milli(r->uq));
-        kick_if_tick_alive();
+        kick_if_alive();
     }
     printf("rec: end\r\n");
     rec_len = 0;
@@ -506,7 +515,7 @@ static void can_test_service(void) {
 
 // everything the superloop must do every pass, including inside temporary busy-waits
 static void superloop_service(void) {
-    kick_if_tick_alive();
+    kick_if_alive();
     rec_dump();
     enc_telem_t e;
     ctrl_telem_t c;
@@ -583,6 +592,10 @@ int main(void) {
     pwm3_enable(true);
 #endif
 
+#if !STATS
+    for (;;) superloop_service();
+#endif
+
     for (;;) {
         // remove later: CYCCNT delta over 1000 SysTick ms should be 84,000,000
         uint32_t t0 = HAL_GetTick();
@@ -636,8 +649,8 @@ int main(void) {
 #if CAN_TEST == 2
             printf("  ok %lu  bad %lu", can_test_ok, can_test_bad);
 #endif
-            printf("  rx %lu  dropped %lu  hw_ovf %lu  tx_fail %lu  tec %u rec %u eflg 0x%02x\r\n", c.rx,
-                   c.rx_dropped, c.hw_overflow, c.tx_fail, c.tec, c.rec, c.eflg);
+            printf("  rx %lu  dropped %lu  hw_ovf %lu  tx_fail %lu  tec %u rec %u eflg 0x%02x  reinit %lu\r\n", c.rx,
+                   c.rx_dropped, c.hw_overflow, c.tx_fail, c.tec, c.rec, c.eflg, c.reinits);
             printf("can: last id 0x%03x dlc %u:", c.last.id, c.last.dlc);
             for (int i = 0; i < c.last.dlc; i++) printf(" %02x", c.last.data[i]);
             printf("\r\n");
@@ -669,7 +682,13 @@ int main(void) {
         printf("tick stopped\r\n");
         NVIC_DisableIRQ(TIM2_IRQn);
         for (;;) {
-            kick_if_tick_alive();
+            kick_if_alive();
+        }
+#elif WDG_TEST == 4 // build with -DWDG_TEST=4: PendSV dies, tick and loop keep going, chip must still reset
+        printf("outer loop stopped\r\n");
+        __set_BASEPRI(2u << (8 - __NVIC_PRIO_BITS)); // masks priority 2 and below; the tick still runs
+        for (;;) {
+            kick_if_alive();
         }
 #endif
         superloop_service();

@@ -17,6 +17,7 @@ typedef struct {
     uint32_t rx_dropped;  // ring full, frame lost in software
     uint32_t hw_overflow; // chip RX buffers both full, frame lost in hardware (polled too slowly)
     uint32_t tx_fail;     // can_node_send refused or SPI failed
+    uint32_t reinits;     // times the chip was found out of its mode and set up again
     uint8_t tec, rec, eflg; // last read error counters and flags
     bool int_active;      // false: INT stuck or missing, polling every pass
     can_frame_t last;     // most recent frame popped (for bench tests)
