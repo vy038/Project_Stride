@@ -30,10 +30,20 @@ _Static_assert(TICK_CNT_HZ % FOC_HZ == 0, "tick period must be a whole number of
 #define CFC_MAX_ERR 0.3f
 
 // ---------- PID, angle cascade (bring-up values, PORTING.md section 3) ----------
-#define PID_ANGLE_P  20.0f
-#define VEL_LIMIT    10.0f
-#define PID_VEL_P    0.2f
-#define PID_VEL_I    2.0f
+#ifndef PID_ANGLE_P
+#define PID_ANGLE_P 32.0f // -D override for pc/autotune.py. bring-up had 20, retuned on the leg 2026-12-20
+#endif
+#ifndef VEL_LIMIT // angle loop's speed cap, rad/s
+// the angle loop's speed cap must keep P * cap below the deceleration the motor has: measured about 70 rad/s^2
+// at 2 V, so 32 * 2.0 = 64. at the bring-up's 10 rad/s the leg saturated the drive and rang at 1.2 Hz on 0.3 rad steps
+#define VEL_LIMIT    2.0f
+#endif
+#ifndef PID_VEL_P
+#define PID_VEL_P 0.2f // -D override for pc/autotune.py
+#endif
+#ifndef PID_VEL_I
+#define PID_VEL_I 5.12f // -D override for pc/autotune.py. bring-up had 2.0
+#endif
 #define PID_VEL_RAMP 1000.0f
 // the bring-up's velocity PI was clamped at +-2 V, not CLOSEDLOOP_V: SimpleFOC copied voltage_limit into
 // PID_velocity.limit at motor.init(), while voltage_limit was still OPENLOOP_V (2 V). integral and output

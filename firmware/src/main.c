@@ -57,6 +57,18 @@ _Static_assert(!(OPENLOOP_TEST && COMMUTATE_TEST), "one motor test at a time");
 #ifndef JOINT_TEST
 #define JOINT_TEST 0
 #endif
+#ifndef TEST_AMP // JOINT_TEST=2 step size and hold time, pc/autotune.py shortens the hold to fit 3 steps in the recorder
+#define TEST_AMP 0.15f
+#endif
+#ifndef TEST_STEP_MS
+#define TEST_STEP_MS 2000
+#endif
+#ifndef TEST_RAMP_MRAD_S // >0: JOINT_TEST=2 does two steps, then ramps the target down at this rate to -TEST_RAMP_END_MRAD
+#define TEST_RAMP_MRAD_S 0
+#endif
+#ifndef TEST_RAMP_END_MRAD
+#define TEST_RAMP_END_MRAD 250
+#endif
 _Static_assert(!(JOINT_TEST && (OPENLOOP_TEST || COMMUTATE_TEST)), "one motor test at a time");
 
 // temporary CAN bench tests, build with -DCAN_TEST=1, 2 or 3:
@@ -137,7 +149,10 @@ static volatile uint32_t i2c_recoveries; // PendSV writes, the stats print reads
 // printing from PendSV would block it for ms per line and break the timing being measured
 #define RECORDER (JOINT_TEST != 0)
 #if RECORDER
-#define REC_N (4 * CFC_CTRL_HZ) // 4 s, 40 KB
+#ifndef REC_SEC
+#define REC_SEC 4
+#endif
+#define REC_N (REC_SEC * CFC_CTRL_HZ) // 4 s is 40 KB, 20 B per row
 typedef struct {
     uint32_t n; // outer-loop runs since boot
     float angle, vel_sp, vel, uq;
@@ -447,9 +462,22 @@ static void joint_test_service(void) {
         joint_cmd(JCMD_ENABLE, 0);
         next_ms = now + 1000;
     } else if (JOINT_TEST == 2 && c.state == JOINT_CLOSED_PID) {
-        static const float seq[] = {0.15f, 0.0f, -0.15f, 0.0f};
+#if TEST_RAMP_MRAD_S > 0
+        static float ramp_mrad;
+        static int held;
+        if (step >= 2) { // slow ramp, 20 ms updates: where stick-slip shows
+            ramp_mrad = fminf(ramp_mrad + 0.02f * TEST_RAMP_MRAD_S, TEST_RAMP_END_MRAD);
+            if (ramp_mrad >= TEST_RAMP_END_MRAD) held++;
+            // after 1 s at the end (the recorder is full by then) go back to 0: the next boot check must not
+            // find the leg parked at the end of the ramp, the AS5600 AGC reads 0 there
+            joint_cmd(JCMD_TARGET, held > 50 ? 0.0f : -ramp_mrad / 1000.0f);
+            next_ms = now + 20;
+            return;
+        }
+#endif
+        static const float seq[] = {TEST_AMP, 0.0f, -TEST_AMP, 0.0f};
         joint_cmd(JCMD_TARGET, seq[step++ % 4]);
-        next_ms = now + 2000;
+        next_ms = now + TEST_STEP_MS;
     } else if (JOINT_TEST == 3 && c.state == JOINT_CLOSED_PID) {
         // up then down, so friction pulls each angle both ways and averages out in the fit.
         // every 100 ms: 30 per hold, the last 10 (1 s, settled) are averaged
