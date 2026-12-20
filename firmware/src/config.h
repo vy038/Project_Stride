@@ -34,9 +34,7 @@ _Static_assert(TICK_CNT_HZ % FOC_HZ == 0, "tick period must be a whole number of
 #define PID_ANGLE_P 32.0f // -D override for pc/autotune.py. bring-up had 20, retuned on the leg 2026-12-20
 #endif
 #ifndef VEL_LIMIT // angle loop's speed cap, rad/s
-// the angle loop's speed cap must keep P * cap below the deceleration the motor has: measured about 70 rad/s^2
-// at 2 V, so 32 * 2.0 = 64. at the bring-up's 10 rad/s the leg saturated the drive and rang at 1.2 Hz on 0.3 rad steps
-#define VEL_LIMIT    2.0f
+#define VEL_LIMIT 10.0f
 #endif
 #ifndef PID_VEL_P
 #define PID_VEL_P 0.2f // -D override for pc/autotune.py
@@ -71,10 +69,16 @@ _Static_assert(TICK_CNT_HZ % FOC_HZ == 0, "tick period must be a whole number of
 
 _Static_assert(ENC_LOST_MS * FOC_HZ % 1000 == 0, "ENC_LOST_MS must be a whole number of ticks");
 
-// velocity estimate, runs at CFC_CTRL_HZ. lag ~ N*dt/2 + Tf = 5 + 5 ms, quantum 1.534 mrad / 10 ms
-// = 0.15 rad/s. starting point, check against the velocity loop crossover (GUIDE.md). retrain if changed
-#define VEL_WINDOW_N 5
-#define VEL_TF_S     0.005f
+// velocity estimate, runs at CFC_CTRL_HZ. lag ~ N*dt/2 + Tf = 3 ms, quantum 1.534 mrad / 6 ms = 0.26 rad/s.
+// keep the lag small: the leg accelerates at ~620 rad/s^2 per volt, so the velocity loop crosses over near 20 Hz,
+// where each ms costs 7 deg of phase. N = 5, Tf = 5 ms (10 ms lag) rang at 18 Hz, 207 mrad p2p, on a 0.4 rad step
+// with these same gains, and friction hid it on small steps. fixed 2026-12-20. the CfC trains on this signal: retrain
+#ifndef VEL_WINDOW_N
+#define VEL_WINDOW_N 3
+#endif
+#ifndef VEL_TF_S
+#define VEL_TF_S 0.0f
+#endif
 #define VEL_DT       (1.0f / CFC_CTRL_HZ)
 
 // ---------- safety ----------

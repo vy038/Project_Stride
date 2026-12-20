@@ -166,7 +166,7 @@ static void test_vel_tracks_quantised_sine(void) {
         float err = fabsf(est - amp * w * cosf(w * (t - lag)));
         if (err > worst) worst = err;
     }
-    TEST_ASSERT_TRUE(worst < 0.15f); // one window quantum
+    TEST_ASSERT_TRUE(worst < q / (VEL_WINDOW_N * VEL_DT)); // one window quantum
 }
 
 // ---------- calib ----------

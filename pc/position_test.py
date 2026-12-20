@@ -35,6 +35,8 @@ def triangle(t, v):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="run"); ap.add_argument("--hold", type=float, default=3.0)
+    ap.add_argument("--holds", type=float, nargs="+", default=HOLDS, help="targets in rad, instead of the staircase")
+    ap.add_argument("--no-sweep", action="store_true")
     ap.add_argument("--channel", default="can0"); ap.add_argument("--node", default="knee", choices=NODES)
     a = ap.parse_args(); node = NODES[a.node]
     bus = can.Bus(interface="socketcan", channel=a.channel)
@@ -79,12 +81,12 @@ def main():
                 sys.exit(f"never reached closed loop: state {state[0]}, faults {fault_names()}")
             time.sleep(0.1)
         for _ in range(5): send(CMD["heartbeat"]); time.sleep(0.1)
-        for T in HOLDS:
+        for T in a.holds:
             t0 = time.time(); holds.append([T, t0, 0])
             while time.time() - t0 < a.hold: tick(T); time.sleep(0.02)
             holds[-1][2] = time.time()
             print(f"  hold {T:+.2f} done", flush=True)
-        for name, v in SWEEPS:
+        for name, v in [] if a.no_sweep else SWEEPS:
             t0 = time.time(); sweeps.append([name, t0, 0])
             while (T := triangle(time.time() - t0, v)) is not None: tick(T); time.sleep(0.02)
             sweeps[-1][2] = time.time()
