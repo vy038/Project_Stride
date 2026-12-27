@@ -65,7 +65,9 @@
 
 The MCP2515 module runs on 5 V, so MISO and INT each need a 1 to 4.7 kΩ series resistor. Encoder wires run next to PWM-switched motor leads, so keep them short and routed apart.
 
-<img src="docs/media/can_resistors.jpg" width="300" alt="Series resistors on the MISO and INT lines">
+The encoder I2C lines need external pull-up resistors; the internal ones are too weak for 400 kHz.
+
+<img src="docs/media/i2c_resistors.jpg" width="300" alt="External pull-up resistors on the encoder I2C lines">
 
 ### Mechanical design
 
@@ -188,20 +190,28 @@ In v1 it is compiled in and checked against golden vectors at boot, but no comma
 
 ## Performance
 
-| Metric | Target | Result |
-|---|---|---|
-| Encoder read at 400 kHz | within one 200 µs tick | ~0.15 ms (bring-up) |
-| Host timeout | 500 ms | ~476 ms (bring-up) |
-| CfC step | fits the 500 Hz loop | ~168 µs (bring-up) |
-| CfC settled error | | 0.009 to 0.021 rad (bring-up) |
-| Flash / static RAM | | 43 KB / 1.4 KB (v1 build) |
-| Host unit tests | all pass | 21 / 21 |
-
 ### Position tracking
+
+One scripted run on the knee over CAN ([`position_test.py`](pc/position_test.py)), measured from the 50 Hz feedback frames.
 
 ![Knee angle against target: steps, a slow sweep and a fast sweep](docs/media/position_demo.png)
 
-Steps settle onto the target. During sweeps the error is mostly within about 30 mrad, with brief larger spikes.
+| Metric | Result |
+|---|---|
+| Settled error, 8 step targets | 0.15 mrad mean, 0.6 mrad worst (one encoder count is 1.5 mrad) |
+| Settling to within ±5 mrad | 120 to 420 ms |
+| Slow sweep, 0.08 rad/s | 8 mrad RMS, 70 mrad worst |
+| Fast sweep, 0.4 rad/s | 17 mrad RMS, 50 mrad worst |
+
+### Timing and footprint
+
+| Metric | Result |
+|---|---|
+| 5 kHz control tick, worst case | ~2,550 of 16,800 cycles (15%), motor driving with CAN traffic |
+| Encoder read at 400 kHz | ~128 µs of the 200 µs tick |
+| Host timeout | set to 500 ms; bench trials put the cut between 420 and 551 ms |
+| Flash / static RAM | 40 KB / 1.4 KB |
+| Host unit tests | 21 / 21 |
 
 ---
 
@@ -259,6 +269,8 @@ Project_Stride/
 └── pc/
     ├── can_host.py            # CAN host, mirrors can_proto.h
     ├── fit_gravity.py         # gravity feedforward fit
+    ├── position_test.py       # position accuracy test over CAN
+    ├── autotune.py            # hardware-in-the-loop gain tuner
     ├── capture_log.py         # CfC training log capture
     ├── train_cfc_controller.py
     └── cfc_export.py, make_golden_header.py
