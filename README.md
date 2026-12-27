@@ -8,6 +8,18 @@
 
 2-DOF robotic leg with closed-loop field-oriented control. Magnetic encoders on the joints, voltage-mode FOC on an STM32F401, commands over CAN. The follow-up to [Project Talos](https://github.com/vy038/Project_Talos), which was open-loop servo control: Stride is about closing the loop on a real motor, from register-level timers up to the CAN protocol.
 
+<p align="center">
+  <img src="docs/media/demo.gif" width="300" alt="Knee joint moving between position targets on the bench"><br>
+  <em>Closed-loop knee on the bench, first 20 s (<a href="docs/media/demo.mp4">full video</a>)</em>
+</p>
+
+<p align="center">
+  <img src="docs/media/leg_printed.jpg" height="420" alt="Printed leg on its stand">
+  <img src="docs/media/bench_rig.jpg" height="420" alt="Leg wired to the NUCLEO board on the bench">
+</p>
+
+### CAD
+
 <img width="466" height="571" alt="Stride leg CAD, view 1" src="https://github.com/user-attachments/assets/cd6b38c0-7b3d-49c7-a78a-2d96d0c87323" />
 <img width="466" height="571" alt="Stride leg CAD, view 2" src="https://github.com/user-attachments/assets/76dfb38e-eb79-4beb-a0b3-a90ee20fa0e5" />
 
@@ -52,6 +64,8 @@
 | Debug UART (ST-LINK) | PA2 / PA3 |
 
 The MCP2515 module runs on 5 V, so MISO and INT each need a 1 to 4.7 kΩ series resistor. Encoder wires run next to PWM-switched motor leads, so keep them short and routed apart.
+
+<img src="docs/media/can_resistors.jpg" width="300" alt="Series resistors on the MISO and INT lines">
 
 ### Mechanical design
 
@@ -182,6 +196,12 @@ In v1 it is compiled in and checked against golden vectors at boot, but no comma
 | CfC settled error | | 0.009 to 0.021 rad (bring-up) |
 | Flash / static RAM | | 43 KB / 1.4 KB (v1 build) |
 | Host unit tests | all pass | 21 / 21 |
+
+### Position tracking
+
+![Knee angle against target: steps, a slow sweep and a fast sweep](docs/media/position_demo.png)
+
+Steps settle onto the target. During sweeps the error is mostly within about 30 mrad, with brief larger spikes.
 
 ---
 
